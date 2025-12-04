@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Пошук Скарбів</title>
+    <style>
+        :root {
+            --bg-color: #2c3e50;
+            --card-bg: #ecf0f1;
+            --text-color: #ecf0f1;
+            --accent: #e74c3c;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        h1 { margin-bottom: 10px; }
+
+        .info-panel {
+            display: flex;
+            gap: 20px;
+            font-size: 1.2rem;
+            margin-bottom: 20px;
+            background: rgba(0,0,0,0.2);
+            padding: 10px 7%;
+            border-radius: 10px;
+        }
+
+        /* Сітка гри 4x4 */
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(4, 80px);
+            grid-template-rows: repeat(4, 80px);
+            gap: 10px;
+        }
+
+        /* Стиль квадратика */
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            transition: transform 0.2s, background-color 0.3s;
+            user-select: none;
+            color: #333;
+        }
+
+        .card:hover {
+            transform: scale(1.05);
+        }
+
+        /* Клас для відкритого квадратика */
+        .card.revealed {
+            cursor: default;
+            transform: scale(1);
+        }
+
+        /* Кольори для різних типів знахідок */
+        .card.revealed.diamond { background-color: #3498db; color: white; }
+        .card.revealed.gold { background-color: #f1c40f; color: white; }
+        .card.revealed.platinum { background-color: #bdc3c7; color: white; }
+        .card.revealed.ruby { background-color: #e74c3c; color: white; }
+        .card.revealed.stone { background-color: #7f8c8d; color: white; border: 2px solid #2c3e50; }
+
+        /* Повідомлення про кінець гри */
+        #game-message {
+            margin-top: 20px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            height: 30px;
+        }
+
+        .btn {
+            margin-top: 20px;
+            padding: 10px 25px;
+            font-size: 1rem;
+            cursor: pointer;
+            background-color: #27ae60;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            transition: background 0.3s;
+        }
+        .btn:hover { background-color: #2ecc71; }
+
+    </style>
+</head>
+<body>
+
+    <h1>💎 Пошук Скарбів</h1>
+
+    <div class="info-panel">
+        <div>Очки: <span id="score">0</span></div>
+        <div>Знайдено: <span id="found-count">0</span>/15</div>
+    </div>
+
+    <div class="grid-container" id="game-board">
+        </div>
+
+    <div id="game-message"></div>
+    <button class="btn" onclick="initGame()">Почати заново</button>
+
+    <script>
+        const boardElement = document.getElementById('game-board');
+        const scoreElement = document.getElementById('score');
+        const foundCountElement = document.getElementById('found-count');
+        const messageElement = document.getElementById('game-message');
+
+        // Конфігурація предметів
+        const itemsConfig = {
+            diamond:  { type: 'diamond',  emoji: '💎', points: 500, count: 1 },
+            gold:     { type: 'gold',     emoji: '👑', points: 150,  count: 3 },
+            platinum: { type: 'platinum', emoji: '💍', points: 100,  count: 5 },
+            ruby:     { type: 'ruby',     emoji: '❤️', points: 40,  count: 6 },
+            stone:    { type: 'stone',    emoji: '🪨', points: 0,   count: 1 }
+        };
+
+        let gameState = {
+            score: 0,
+            found: 0,
+            isGameOver: false,
+            grid: [] // Тут буде масив наших предметів
+        };
+
+        // Функція перемішування масиву (Fisher-Yates)
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // Ініціалізація гри
+        function initGame() {
+            // Скидання стану
+            gameState.score = 0;
+            gameState.found = 0;
+            gameState.isGameOver = false;
+            
+            scoreElement.innerText = '0';
+            foundCountElement.innerText = '0';
+            messageElement.innerText = '';
+            messageElement.style.color = 'inherit';
+            boardElement.innerHTML = '';
+
+            // Створення пулу предметів
+            let itemsPool = [];
+            Object.values(itemsConfig).forEach(item => {
+                for(let i=0; i < item.count; i++) {
+                    itemsPool.push({ ...item }); // Копіюємо об'єкт
+                }
+            });
+
+            // Перемішування
+            gameState.grid = shuffle(itemsPool);
+
+            // Рендеринг сітки
+            gameState.grid.forEach((item, index) => {
+                const card = document.createElement('div');
+                card.classList.add('card');
+                card.dataset.index = index;
+                card.addEventListener('click', () => handleCardClick(index, card, item));
+                boardElement.appendChild(card);
+            });
+        }
+
+        // Обробка кліку
+        function handleCardClick(index, cardElement, item) {
+            // Якщо гра закінчена або карта вже відкрита - нічого не робимо
+            if (gameState.isGameOver || cardElement.classList.contains('revealed')) {
+                return;
+            }
+
+            // Відкриваємо карту
+            cardElement.classList.add('revealed', item.type);
+            cardElement.innerText = item.emoji;
+
+            // Логіка програшу (Камінь)
+            if (item.type === 'stone') {
+                endGame(false);
+                return;
+            }
+
+            // Логіка нарахування очок
+            gameState.score += item.points;
+            gameState.found += 1;
+            
+            // Оновлення UI
+            scoreElement.innerText = gameState.score;
+            foundCountElement.innerText = gameState.found;
+
+            // Перевірка на перемогу (знайдено 12 скарбів)
+            if (gameState.found === 15) {
+                endGame(true);
+            }
+        }
+
+        // Кінець гри
+        function endGame(isWin) {
+            gameState.isGameOver = true;
+            
+            if (isWin) {
+                messageElement.innerText = "🎉 Ви виграли! Всі скарби знайдено!";
+                messageElement.style.color = "#2ecc71";
+            } else {
+                messageElement.innerText = "💥 О ні! Ви натрапили на камінь.";
+                messageElement.style.color = "#e74c3c";
+                revealAll(); // Показати всі карти при програші
+            }
+        }
+
+        // Функція, щоб показати всі карти (використовується при програші)
+        function revealAll() {
+            const cards = document.querySelectorAll('.card');
+            cards.forEach((card, index) => {
+                if (!card.classList.contains('revealed')) {
+                    const item = gameState.grid[index];
+                    card.classList.add('revealed', item.type);
+                    card.innerText = item.emoji;
+                }
+            });
+        }
+
+        // Запуск гри при завантаженні
+        initGame();
+
+    </script>
+</body>
+</html>
